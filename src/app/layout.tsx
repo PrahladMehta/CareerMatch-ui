@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
-import { AuthProvider } from "@/contexts/auth-context";
+import { ReduxProvider } from "@/store/ReduxProvider";
+import { AuthInitializer } from "@/components/auth/auth-initializer";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -29,9 +30,11 @@ export default function RootLayout({
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased bg-background text-foreground`}
       >
-        <AuthProvider>
-          {children}
-        </AuthProvider>
+        <ReduxProvider>
+          <AuthInitializer>
+            {children}
+          </AuthInitializer>
+        </ReduxProvider>
       </body>
     </html>
   );

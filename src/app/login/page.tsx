@@ -1,37 +1,64 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { useAuth } from "@/contexts/auth-context";
+import { useAuth } from "@/store/hooks/useAuth";
 import { register } from "@/lib/api/auth";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 
 export default function LoginPage() {
   const router = useRouter();
-  const { login } = useAuth();
+  const { login, error: authError, clearError, isAuthenticated } = useAuth();
   const [isLogin, setIsLogin] = useState(true);
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
 
+  // Redirect if already authenticated
+  useEffect(() => {
+    if (isAuthenticated) {
+      router.push("/");
+    }
+  }, [isAuthenticated, router]);
+
+  // Clear error when switching between login/signup
+  useEffect(() => {
+    clearError();
+    setError("");
+  }, [isLogin, clearError]);
+
+  // Show auth error from Redux if available
+  useEffect(() => {
+    if (authError) {
+      setError(authError);
+    }
+  }, [authError]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
+    clearError();
     setIsLoading(true);
 
     try {
       if (isLogin) {
         await login(name, password);
-        // router.push("/");
+        router.push("/");
       } else {
         await register(name, password);
         // After registration, automatically login
         await login(name, password);
-        // router.push("/");
+        router.push("/");
       }
     } catch (err: any) {
       setError(err.response?.data?.error || err.message || "An error occurred");
@@ -111,4 +138,3 @@ export default function LoginPage() {
     </div>
   );
 }
-

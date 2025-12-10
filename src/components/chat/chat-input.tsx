@@ -1,16 +1,27 @@
 "use client";
 
-import { Paperclip, Send, Loader2 } from "lucide-react";
+import { Paperclip, Send, Loader2, FileText } from "lucide-react";
 import { useRef, useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { uploadResume } from "@/lib/api/upload";
+import type { Resume } from "@/lib/api/resumes";
 
 type ChatInputProps = {
   onSend: (message: string) => void;
   onFileUpload?: (fileName: string, fileSize: number) => void;
   disabled?: boolean;
   placeholder?: string;
+  resumes?: Resume[];
+  selectedResumeId?: string | null;
+  onSelectResume?: (resumeId: string) => void;
 };
 
 export function ChatInput({
@@ -18,11 +29,19 @@ export function ChatInput({
   onFileUpload,
   disabled = false,
   placeholder = "Message Resume RAG Assistant...",
+  resumes = [],
+  selectedResumeId,
+  onSelectResume,
 }: ChatInputProps) {
   const [message, setMessage] = useState("");
   const [isUploading, setIsUploading] = useState(false);
+  const [isDialogOpen, setIsDialogOpen] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  console.log(resumes);
+
+  const selectedResume = resumes.find((r) => r.resumeId === selectedResumeId);
 
   const handleSend = () => {
     if (message.trim() && !disabled) {
@@ -97,9 +116,79 @@ export function ChatInput({
     fileInputRef.current?.click();
   };
 
+  const handleResumeSelect = (resumeId: string) => {
+    if (onSelectResume) {
+      onSelectResume(resumeId);
+    }
+    setIsDialogOpen(false);
+  };
+
   return (
     <div className="">
       <div className="mx-auto max-w-3xl p-4">
+        {resumes.length > 0 && (
+          <div className="mb-3 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setIsDialogOpen(true)}
+              className="cursor-pointer hover:opacity-80 transition-opacity"
+              aria-label="Select Resume"
+            >
+              <FileText className="h-3 w-3 text-primary shrink-0" />
+            </button>
+            {selectedResume ? (
+              <span className="text-sm text-muted-foreground">
+                {selectedResume.name}
+              </span>
+            ) : (
+              <span className="text-sm text-muted-foreground">
+                No resume selected
+              </span>
+            )}
+          </div>
+        )}
+        <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Select Resume</DialogTitle>
+              <DialogDescription>
+                Choose a resume to use for this conversation
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-2 max-h-[400px] overflow-y-auto">
+              {resumes.length === 0 ? (
+                <p className="text-sm text-muted-foreground text-center py-4">
+                  No resumes available. Please upload a resume first.
+                </p>
+              ) : (
+                resumes.map((resume) => (
+                  <button
+                    key={resume.resumeId}
+                    type="button"
+                    onClick={() => handleResumeSelect(resume.resumeId)}
+                    className={`w-full text-left p-3 rounded-md border transition-colors ${
+                      selectedResumeId === resume.resumeId
+                        ? "bg-primary/10 border-primary"
+                        : "hover:bg-accent border-border"
+                    }`}
+                  >
+                    <div className="flex items-center gap-2">
+                      <FileText className="h-4 w-4 text-primary" />
+                      <span className="font-medium">
+                        {resume.name ?? "Unknown file name"}
+                      </span>
+                      {selectedResumeId === resume.resumeId && (
+                        <span className="ml-auto text-xs text-primary">
+                          Selected
+                        </span>
+                      )}
+                    </div>
+                  </button>
+                ))
+              )}
+            </div>
+          </DialogContent>
+        </Dialog>
         <div className="flex items-end gap-2">
           <input
             ref={fileInputRef}
@@ -132,13 +221,13 @@ export function ChatInput({
               placeholder={placeholder}
               disabled={disabled}
               rows={1}
-              className="min-h-[52px] max-h-[200px] resize-none pr-12 overflow-y-auto"
+              className="min-h-[52px] max-h-[200px] resize-none pr-12 overflow-y-auto border-border/50 bg-card/50 focus:bg-card focus:border-border"
             />
             <Button
               onClick={handleSend}
               disabled={!message.trim() || disabled}
               size="icon"
-              className="absolute bottom-2 right-2 h-8 w-8"
+              className="absolute bottom-2 right-2 h-8 w-8 rounded-lg"
               aria-label="Send message"
             >
               <Send className="h-4 w-4" />

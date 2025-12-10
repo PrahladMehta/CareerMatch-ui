@@ -13,49 +13,44 @@ import { usePathname } from "next/navigation";
 import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  getConversations,
-  type ConversationListItem,
-} from "@/lib/api/conversations";
 import { cn } from "@/lib/utils";
+import { useAppDispatch, useAppSelector } from "@/store/hooks";
+import {
+  fetchConversations,
+  setSelectedConversation,
+} from "@/store/slices/conversationsSlice";
 
 export function Sidebar() {
   const [searchQuery, setSearchQuery] = useState("");
-  const [conversations, setConversations] = useState<ConversationListItem[]>(
-    []
-  );
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const pathname = usePathname();
+  const dispatch = useAppDispatch();
+
+  // Redux state
+  const {
+    conversations,
+    isLoading,
+    error,
+    selectedConversationId,
+    latestConversationId,
+    hasLoadedConversations,
+  } = useAppSelector((state) => state.conversations);
 
   useEffect(() => {
-    loadConversations();
-  }, []);
+    // Only fetch conversations if they haven't been loaded yet
+    if (!hasLoadedConversations && !isLoading) {
+      dispatch(fetchConversations());
+    }
+  }, [dispatch, hasLoadedConversations, isLoading]);
 
-  // Refresh conversations when pathname changes (new conversation created)
+  // Update selected conversation when pathname changes
   useEffect(() => {
     if (pathname.startsWith("/chat/")) {
-      loadConversations();
+      const conversationId = pathname.split("/chat/")[1];
+      if (conversationId) {
+        dispatch(setSelectedConversation(conversationId));
+      }
     }
-  }, [pathname]);
-
-  const loadConversations = async () => {
-    try {
-      setIsLoading(true);
-      setError(null);
-      const response = await getConversations();
-      setConversations(response.conversations);
-    } catch (err: any) {
-      console.error("Failed to load conversations:", err);
-      setError(
-        err.response?.data?.error ||
-          err.message ||
-          "Failed to load conversations"
-      );
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  }, [pathname, dispatch]);
 
   const formatTimeAgo = (dateString: string) => {
     const date = new Date(dateString);

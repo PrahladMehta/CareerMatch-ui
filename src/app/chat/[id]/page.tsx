@@ -3,73 +3,85 @@
 import { ChatHeader } from "@/components/chat/chat-header";
 import { ChatInput } from "@/components/chat/chat-input";
 import { ChatMessage, type Message } from "@/components/chat/chat-message";
+import { TypingIndicator } from "@/components/chat/typing-indicator";
 import { Sidebar } from "@/components/sidebar/sidebar";
 import { ProtectedRoute } from "@/components/protected-route";
 import { askQuestion } from "@/lib/api/query";
-import { getConversation } from "@/lib/api/conversations";
-import { useParams } from "next/navigation";
+import { getResumes, type Resume } from "@/lib/api/resumes";
+import { useParams, useRouter } from "next/navigation";
 import { useState, useEffect, useRef } from "react";
+import { useAppDispatch, useAppSelector } from "@/store/hooks";
+import {
+  fetchConversation,
+  setSelectedConversation,
+  setLatestConversation,
+  addMessage,
+  setTyping,
+  updateConversationTitle,
+  addConversation,
+} from "@/store/slices/conversationsSlice";
+import type { ConversationListItem } from "@/lib/api/conversations";
 
 export default function ChatPage() {
   const params = useParams();
+  const router = useRouter();
   const conversationId = params.id as string;
-  const [messages, setMessages] = useState<Message[]>([]);
-  const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [isLoading, setIsLoading] = useState(false);
-  const [isLoadingMessages, setIsLoadingMessages] = useState(true);
-  const [conversationTitle, setConversationTitle] = useState<string>("Chat");
-  const [resumeId, setResumeId] = useState<string | null>(null);
+  const dispatch = useAppDispatch();
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
+  // Redux state
+  const {
+    selectedConversationId,
+    messages: allMessages,
+    conversationDetails,
+    isTyping,
+  } = useAppSelector((state: any) => state.conversations);
+
+  const messages = allMessages[conversationId] || [];
+  const conversation = conversationDetails[conversationId];
+  const conversationTitle = conversation?.title || "Chat";
+  const resumeId = conversation?.resumeId || null;
+
+  // Local state
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [resumes, setResumes] = useState<Resume[]>([]);
+  const [isLoadingResumes, setIsLoadingResumes] = useState(true);
+
   useEffect(() => {
-    // Load conversation messages when conversationId changes
+    // Set selected conversation in Redux
     if (conversationId) {
-      loadConversation();
+      dispatch(setSelectedConversation(conversationId));
+      dispatch(setLatestConversation(conversationId));
+      // Load conversation if not already loaded
+      if (!conversationDetails[conversationId]) {
+        dispatch(fetchConversation(conversationId));
+      }
     }
-  }, [conversationId]);
+    // Load resumes
+    loadResumes();
+  }, [conversationId, dispatch]);
 
-  const loadConversation = async () => {
+  const loadResumes = async () => {
     try {
-      setIsLoadingMessages(true);
-      const response = await getConversation(conversationId);
-      const conversation = response.conversation;
-
-      setConversationTitle(conversation.title || "Chat");
-      setResumeId(conversation.resumeId || null);
-
-      // Convert API messages to UI messages
-      const uiMessages: Message[] = conversation.messages.map((msg) => ({
-        id: msg.id,
-        sender: msg.role === "user" ? "user" : "assistant",
-        content: msg.text,
-        timestamp: new Date(msg.createdAt).toLocaleTimeString([], {
-          hour: "2-digit",
-          minute: "2-digit",
-        }),
-        cite:
-          msg.citedChunks && msg.citedChunks.length > 0
-            ? `Source: ${msg.citedChunks
-                .map((c: any) => c.content?.substring(0, 50))
-                .join(", ")}...`
-            : msg.source === "rag"
-            ? "Based on your resume"
-            : undefined,
-      }));
-
-      setMessages(uiMessages);
+      setIsLoadingResumes(true);
+      const response = await getResumes();
+      setResumes(response.resumes);
     } catch (error: any) {
-      console.error("Failed to load conversation:", error);
-      // If conversation doesn't exist, start with empty messages
-      setMessages([]);
+      console.error("Failed to load resumes:", error);
+      setResumes([]);
     } finally {
-      setIsLoadingMessages(false);
+      setIsLoadingResumes(false);
     }
   };
 
+  const handleResumeUploadSuccess = () => {
+    loadResumes();
+  };
+
   useEffect(() => {
-    // Auto-scroll to bottom when messages change
+    // Auto-scroll to bottom when messages change or typing indicator appears
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages]);
+  }, [messages, isTyping]);
 
   const handleFileUpload = (fileName: string, fileSize: number) => {
     // File upload is handled in ChatInput, which calls onSend with a message
@@ -104,14 +116,16 @@ export default function ChatPage() {
       ...(fileName && { fileName, fileSize }),
     };
 
-    setMessages((prev) => [...prev, newUserMessage]);
+    // Add user message to Redux
+    dispatch(addMessage({ conversationId, message: newUserMessage }));
 
     // Don't send API request for file upload messages
     if (isFileUpload) {
       return;
     }
 
-    setIsLoading(true);
+    // Show typing indicator
+    dispatch(setTyping(true));
 
     try {
       const response = await askQuestion(
@@ -119,6 +133,32 @@ export default function ChatPage() {
         conversationId,
         resumeId || undefined
       );
+
+      // Handle new conversation creation
+      if (
+        response.answer.conversationId &&
+        response.answer.conversationId !== conversationId
+      ) {
+        const newConversationId = response.answer.conversationId;
+
+        // Create a new conversation item and add to Redux
+        const newConversation: ConversationListItem = {
+          id: newConversationId,
+          title: content.substring(0, 50) || "New Conversation",
+          resumeId: resumeId || "",
+          lastMessage: {
+            id: `msg-${Date.now()}`,
+            text: content,
+            role: "user",
+            createdAt: new Date().toISOString(),
+          },
+        };
+
+        dispatch(addConversation(newConversation));
+        dispatch(setLatestConversation(newConversationId));
+        router.push(`/chat/${newConversationId}`);
+        return;
+      }
 
       // Build citation text if available
       let citeText: string | undefined;
@@ -145,12 +185,14 @@ export default function ChatPage() {
         cite: citeText,
       };
 
-      setMessages((prev) => [...prev, assistantMessage]);
+      // Hide typing and add assistant message
+      dispatch(setTyping(false));
+      dispatch(addMessage({ conversationId, message: assistantMessage }));
 
       // Reload conversation to get updated messages from server
-      // This ensures we have the correct message IDs and structure
-      await loadConversation();
+      dispatch(fetchConversation(conversationId));
     } catch (error: any) {
+      dispatch(setTyping(false));
       const errorMessage: Message = {
         id: `error-${Date.now()}`,
         sender: "assistant",
@@ -164,9 +206,7 @@ export default function ChatPage() {
           minute: "2-digit",
         }),
       };
-      setMessages((prev) => [...prev, errorMessage]);
-    } finally {
-      setIsLoading(false);
+      dispatch(addMessage({ conversationId, message: errorMessage }));
     }
   };
 
@@ -187,13 +227,15 @@ export default function ChatPage() {
           <ChatHeader
             title={conversationTitle}
             onMenuClick={() => setSidebarOpen(!sidebarOpen)}
+            resumes={resumes}
+            selectedResumeId={resumeId}
+            onSelectResume={(_id: string) => {
+              // Resume selection is handled at conversation level
+            }}
+            onUploadSuccess={handleResumeUploadSuccess}
           />
           <div className="flex-1 overflow-y-auto">
-            {isLoadingMessages ? (
-              <div className="flex h-full items-center justify-center">
-                <p className="text-muted-foreground">Loading conversation...</p>
-              </div>
-            ) : messages.length === 0 ? (
+            {messages.length === 0 ? (
               <div className="flex h-full items-center justify-center">
                 <p className="text-muted-foreground">
                   No messages yet. Start the conversation.
@@ -201,9 +243,10 @@ export default function ChatPage() {
               </div>
             ) : (
               <div>
-                {messages.map((message) => (
+                {messages.map((message: Message) => (
                   <ChatMessage key={message.id} message={message} />
                 ))}
+                {isTyping && <TypingIndicator />}
                 <div ref={messagesEndRef} />
               </div>
             )}
@@ -211,7 +254,12 @@ export default function ChatPage() {
           <ChatInput
             onSend={handleSend}
             onFileUpload={handleFileUpload}
-            disabled={isLoading || isLoadingMessages}
+            disabled={isTyping}
+            resumes={resumes}
+            selectedResumeId={resumeId}
+            onSelectResume={(id) => {
+              // Update resume in conversation if needed
+            }}
           />
         </div>
       </div>
