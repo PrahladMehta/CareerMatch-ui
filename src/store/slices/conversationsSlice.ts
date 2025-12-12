@@ -151,6 +151,23 @@ const conversationsSlice = createSlice({
         state.conversationDetails[conversationId].title = title;
       }
     },
+    updateConversationResumeId: (
+      state,
+      action: PayloadAction<{ conversationId: string; resumeId: string }>
+    ) => {
+      const { conversationId, resumeId } = action.payload;
+      // Update in conversations list
+      const conversation = state.conversations.find(
+        (c) => c.id === conversationId
+      );
+      if (conversation) {
+        conversation.resumeId = resumeId;
+      }
+      // Update in conversation details
+      if (state.conversationDetails[conversationId]) {
+        state.conversationDetails[conversationId].resumeId = resumeId;
+      }
+    },
     clearError: (state) => {
       state.error = null;
     },
@@ -215,12 +232,20 @@ const conversationsSlice = createSlice({
         state.error = action.error.message || "Failed to load conversations";
       })
       // Fetch conversation details
-      .addCase(fetchConversation.pending, (state) => {
-        // Don't set loading state - just silently fetch
+      .addCase(fetchConversation.pending, (state, action) => {
+        // Set loading state only if messages don't exist for this conversation (initial load)
+        const conversationId = action.meta.arg;
+        if (
+          !state.messages[conversationId] ||
+          state.messages[conversationId].length === 0
+        ) {
+          state.isLoadingMessages = true;
+        }
         state.error = null;
       })
       .addCase(fetchConversation.fulfilled, (state, action) => {
-        // Don't set loading state - messages are appended directly
+        // Set loading to false after conversation is loaded
+        state.isLoadingMessages = false;
         const conversation = action.payload;
         state.conversationDetails[conversation.id] = conversation;
         // Convert and store messages
@@ -263,7 +288,8 @@ const conversationsSlice = createSlice({
         }
       })
       .addCase(fetchConversation.rejected, (state, action) => {
-        // Don't set loading state - just log error
+        // Set loading to false on error
+        state.isLoadingMessages = false;
         state.error = action.error.message || "Failed to load conversation";
       });
   },
@@ -276,6 +302,7 @@ export const {
   updateMessage,
   setTyping,
   updateConversationTitle,
+  updateConversationResumeId,
   clearError,
   addConversation,
   updateConversationInList,

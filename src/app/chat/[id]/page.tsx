@@ -18,6 +18,7 @@ import {
   addMessage,
   setTyping,
   updateConversationTitle,
+  updateConversationResumeId,
   addConversation,
 } from "@/store/slices/conversationsSlice";
 import type { ConversationListItem } from "@/lib/api/conversations";
@@ -34,32 +35,48 @@ export default function ChatPage() {
     selectedConversationId,
     messages: allMessages,
     conversationDetails,
+    isLoadingMessages,
     isTyping,
   } = useAppSelector((state: any) => state.conversations);
 
   const messages = allMessages[conversationId] || [];
   const conversation = conversationDetails[conversationId];
   const conversationTitle = conversation?.title || "Chat";
-  const resumeId = conversation?.resumeId || null;
+  const conversationResumeId = conversation?.resumeId || null;
 
   // Local state
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [resumes, setResumes] = useState<Resume[]>([]);
   const [isLoadingResumes, setIsLoadingResumes] = useState(true);
+  // Local state for selected resume (allows changing resume even for old conversations)
+  const [selectedResumeId, setSelectedResumeId] = useState<string | null>(null);
+
+  // Sync local selectedResumeId with conversation resumeId when conversation loads
+  useEffect(() => {
+    if (conversationResumeId && !selectedResumeId) {
+      setSelectedResumeId(conversationResumeId);
+    }
+  }, [conversationResumeId, selectedResumeId]);
+
+  // Use selectedResumeId if set, otherwise fall back to conversation resumeId
+  const resumeId = selectedResumeId || conversationResumeId;
 
   useEffect(() => {
     // Set selected conversation in Redux
     if (conversationId) {
       dispatch(setSelectedConversation(conversationId));
       dispatch(setLatestConversation(conversationId));
-      // Load conversation if not already loaded
-      if (!conversationDetails[conversationId]) {
+      // Load conversation if not already loaded (check both conversationDetails and messages)
+      const hasConversationDetails = conversationDetails[conversationId];
+      const hasMessages =
+        allMessages[conversationId] && allMessages[conversationId].length > 0;
+      if (!hasConversationDetails || !hasMessages) {
         dispatch(fetchConversation(conversationId));
       }
     }
     // Load resumes
     loadResumes();
-  }, [conversationId, dispatch]);
+  }, [conversationId, dispatch, conversationDetails, allMessages]);
 
   const loadResumes = async () => {
     try {
@@ -235,7 +252,11 @@ export default function ChatPage() {
             onUploadSuccess={handleResumeUploadSuccess}
           />
           <div className="flex-1 overflow-y-auto">
-            {messages.length === 0 ? (
+            {isLoadingMessages && messages.length === 0 ? (
+              <div className="flex h-full items-center justify-center">
+                <p className="text-muted-foreground">Loading conversation...</p>
+              </div>
+            ) : messages.length === 0 ? (
               <div className="flex h-full items-center justify-center">
                 <p className="text-muted-foreground">
                   No messages yet. Start the conversation.
@@ -258,7 +279,12 @@ export default function ChatPage() {
             resumes={resumes}
             selectedResumeId={resumeId}
             onSelectResume={(id) => {
-              // Update resume in conversation if needed
+              // Update local state
+              setSelectedResumeId(id);
+              // Update conversation resumeId in Redux
+              dispatch(
+                updateConversationResumeId({ conversationId, resumeId: id })
+              );
             }}
           />
         </div>

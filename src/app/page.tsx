@@ -5,6 +5,7 @@ import { ChatInput } from "@/components/chat/chat-input";
 import { ChatHeader } from "@/components/chat/chat-header";
 import { Sidebar } from "@/components/sidebar/sidebar";
 import { ProtectedRoute } from "@/components/protected-route";
+import { EmptyStateMessage } from "@/components/chat/empty-state-message";
 import { askQuestion } from "@/lib/api/query";
 import { getResumes, type Resume } from "@/lib/api/resumes";
 import { useRouter } from "next/navigation";
@@ -108,39 +109,29 @@ export default function Home() {
             onUploadSuccess={handleResumeUploadSuccess}
           />
           <div className="flex-1 overflow-y-auto">
-            <div className="mx-auto max-w-3xl px-4 py-8">
-              {isLoadingResumes ? (
-                <div className="flex items-center justify-center py-12">
-                  <p className="text-muted-foreground">Loading resumes...</p>
-                </div>
-              ) : (
-                <div className="space-y-6">
-                  {selectedResumeId && (
+            {isLoadingResumes ? (
+              <div className="flex h-full items-center justify-center">
+                <p className="text-muted-foreground">Loading resumes...</p>
+              </div>
+            ) : (
+              <>
+                {selectedResumeId && (
+                  <div className="mx-auto max-w-3xl px-4 py-8">
                     <WelcomeScreen
                       onSuggestionClick={(suggestion) => {
                         // Handle suggestion clicks if needed
                       }}
                     />
-                  )}
-                  {!selectedResumeId && resumes.length > 0 && (
-                    <div className="flex items-center justify-center py-12">
-                      <p className="text-muted-foreground">
-                        Please select a resume from the input area below to
-                        start asking questions
-                      </p>
-                    </div>
-                  )}
-                  {resumes.length === 0 && (
-                    <div className="flex flex-col items-center justify-center py-12 gap-4">
-                      <p className="text-muted-foreground text-center">
-                        No resumes found. Please upload a resume using the
-                        "Upload New Resume" button in the header.
-                      </p>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
+                  </div>
+                )}
+                {!selectedResumeId && resumes.length > 0 && (
+                  <EmptyStateMessage message="Please select a resume from the input area below to start asking questions" />
+                )}
+                {resumes.length === 0 && (
+                  <EmptyStateMessage message='No resumes found. Please upload a resume using the "Upload New Resume" button in the header.' />
+                )}
+              </>
+            )}
           </div>
           <ChatInput
             onSend={handleSend}
