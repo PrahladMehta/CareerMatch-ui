@@ -184,14 +184,14 @@ export function ChatMessage({ message }: ChatMessageProps) {
             )}
 
             {/* Citation */}
-            {message.cite && (
+            {/* {message.cite && (
               <div className="flex items-start gap-2 rounded-lg border border-border/30 bg-muted/20 px-3 py-2 text-xs">
                 <FileText className="h-3 w-3 shrink-0 mt-0.5 text-muted-foreground" />
                 <span className="text-muted-foreground">
                   <span className="font-medium">Source:</span> {message.cite}
                 </span>
               </div>
-            )}
+            )} */}
           </div>
         </div>
       </div>
